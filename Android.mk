@@ -1,7 +1,7 @@
 # Android makefile for nfc kernel modules
 
 # Path to DLKM make scripts
-DLKM_DIR          :=  $(TOP)/device/qcom/common/dlkm
+DLKM_DIR          :=  $(TOP)/$(BOARD_COMMON_DIR)/dlkm
 
 LOCAL_PATH        := $(call my-dir)
 
