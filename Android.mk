@@ -1,5 +1,5 @@
 # Android makefile for nfc kernel modules
-
+ifeq ($(0),y)
 # Path to DLKM make scripts
 DLKM_DIR          :=  $(TOP)/device/qcom/common/dlkm
 
@@ -30,4 +30,5 @@ endif
 ########## Build kernel module based on local DLKM flag status ##########
 ifeq ($(NFC_DLKM_ENABLED), true)
   include $(DLKM_DIR)/Build_external_kernelmodule.mk
+endif
 endif
