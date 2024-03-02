@@ -18,8 +18,7 @@
  *
  ******************************************************************************/
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
- *
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *****************************************************************************/
 #ifndef _COMMON_H_
 #define _COMMON_H_
@@ -30,8 +29,16 @@
 #include <linux/ipc_logging.h>
 #include <linux/clk.h>
 #include <nfcinfo.h>
+#include <sn_uapi.h>
 #include "i2c_drv.h"
 #include "ese_cold_reset.h"
+
+#ifdef NFC_SECURE_PERIPHERAL_ENABLED
+/*secure library headers*/
+#include "smcinvoke.h"
+#include "smcinvoke_object.h"
+#include "IClientEnv.h"
+#endif
 
 /* Max device count for this driver */
 #define DEV_COUNT			1
@@ -74,13 +81,14 @@
 #define MAX_DL_BUFFER_SIZE		(DL_HDR_LEN + DL_CRC_LEN + \
 					MAX_DL_PAYLOAD_LEN)
 
+
 /* Retry count for normal write */
 #define NO_RETRY			(1)
 /* Maximum retry count for standby writes */
 #define MAX_RETRY_COUNT			(3)
 #define MAX_WRITE_IRQ_COUNT		(5)
 #define MAX_IRQ_WAIT_TIME		(90)
-#define WAKEUP_SRC_TIMEOUT		(2000)
+#define WAKEUP_SRC_TIMEOUT		(100)
 
 /* command response timeout */
 #define NCI_CMD_RSP_TIMEOUT_MS		(2000)
@@ -90,19 +98,12 @@
 #define WRITE_RETRY_WAIT_TIME_US	(3000)
 /* Time to wait before retrying read for some specific usecases */
 #define READ_RETRY_WAIT_TIME_US		(3500)
-#define NFC_MAGIC			(0xE9)
-
-// Ioctls
-// The type should be aligned with MW HAL definitions
-
-#define NFC_SET_PWR		_IOW(NFC_MAGIC, 0x01, uint32_t)
-#define ESE_SET_PWR		_IOW(NFC_MAGIC, 0x02, uint32_t)
-#define ESE_GET_PWR		_IOR(NFC_MAGIC, 0x03, uint32_t)
 
 #define DTS_IRQ_GPIO_STR	"qcom,sn-irq"
 #define DTS_VEN_GPIO_STR	"qcom,sn-ven"
 #define DTS_FWDN_GPIO_STR	"qcom,sn-firm"
-#define DTS_CLKSRC_GPIO_STR	"qcom,clk-src"
+#define DTS_CLKREQ_GPIO_STR     "qcom,sn-clkreq"
+#define DTS_SZONE_STR	        "qcom,sn-szone"
 #define NFC_LDO_SUPPLY_DT_NAME		"qcom,sn-vdd-1p8"
 #define NFC_LDO_SUPPLY_NAME		"qcom,sn-vdd-1p8-supply"
 #define NFC_LDO_VOL_DT_NAME		"qcom,sn-vdd-1p8-voltage"
@@ -113,6 +114,19 @@
 #define NFC_VDDIO_MAX		1950000 //in uV
 #define NFC_CURRENT_MAX		157000 //in uA
 
+/* Each GPIO occupies consecutive two bits */
+#define GPIO_POS_SHIFT_VAL 2
+/* Two bits to indicate GPIO status (Invalid(-2), Set(1) or Reset(0)) */
+#define GPIO_STATUS_MASK_BITS 3
+
+#ifdef NFC_SECURE_PERIPHERAL_ENABLED
+//NFC ID for registration with secure libraries
+#define HW_STATE_UID		0x108
+#define HW_OP_GET_STATE		1
+#define HW_NFC_UID			0x506
+#define FEATURE_NOT_SUPPORTED	12
+#define PERIPHERAL_NOT_FOUND	10
+#endif
 
 #define NUM_OF_IPC_LOG_PAGES	(2)
 #define PKT_MAX_LEN		(4) // no of max bytes to print for cmd/resp
@@ -129,6 +143,11 @@ do { \
 			pr_err(x); \
 	} \
 } while (0)
+
+#ifdef NFC_SECURE_PERIPHERAL_ENABLED
+static struct semaphore sem_eSE_pwr_off;
+static bool chk_eSE_pwr_off;
+#endif
 
 enum ese_ioctl_request {
 	/* eSE POWER ON */
@@ -158,6 +177,11 @@ enum nfcc_ioctl_request {
 	NFC_ENABLE,
 	/* NFC disable without VEN gpio modification */
 	NFC_DISABLE,
+};
+
+enum nfc_read_pending {
+	NFC_RESET_READ_PENDING,
+	NFC_SET_READ_PENDING,
 };
 
 /* nfc platform interface type */
@@ -200,6 +224,7 @@ enum gpio_values {
 struct platform_gpio {
 	unsigned int irq;
 	unsigned int ven;
+	unsigned int clkreq;
 	unsigned int dwl_req;
 };
 
@@ -213,9 +238,10 @@ struct platform_ldo {
 struct platform_configs {
 	struct platform_gpio gpio;
 	struct platform_ldo ldo;
-        const char *clk_src_name;
-	/* NFC_CLK pin voting state */
-	bool clk_pin_voting;
+	const char *szone;
+#ifdef NFC_SECURE_PERIPHERAL_ENABLED
+	bool CNSS_NFC_HW_SECURE_ENABLE;
+#endif
 };
 
 
@@ -255,10 +281,8 @@ struct nfc_dev {
 	u8 *kbuf;
 
 	union nqx_uinfo nqx_info;
-
-	/* CLK control */
-	bool clk_run;
-	struct clk *s_clk;
+	/*secure zone state*/
+	bool secure_zone;
 
 	void *ipcl;
 
@@ -275,7 +299,7 @@ int nfc_dev_open(struct inode *inode, struct file *filp);
 int nfc_dev_flush(struct file *pfile, fl_owner_t id);
 int nfc_dev_close(struct inode *inode, struct file *filp);
 long nfc_dev_compat_ioctl(struct file *pfile, unsigned int cmd,
-		      unsigned long arg);
+			  unsigned long arg);
 long nfc_dev_ioctl(struct file *pfile, unsigned int cmd, unsigned long arg);
 int nfc_parse_dt(struct device *dev, struct platform_configs *nfc_configs,
 		 uint8_t interface);
@@ -295,6 +319,7 @@ int nfc_ese_pwr(struct nfc_dev *nfc_dev, unsigned long arg);
 int nfc_ldo_unvote(struct nfc_dev *nfc_dev);
 int is_nfc_data_available_for_read(struct nfc_dev *nfc_dev);
 int validate_nfc_state_nci(struct nfc_dev *nfc_dev);
-int nfc_clock_select(struct nfc_dev *nfc_dev);
-int nfc_clock_deselect(struct nfc_dev *nfc_dev);
+int nfc_post_init(struct nfc_dev *nfc_dev);
+int nfc_dynamic_protection_ioctl(struct nfc_dev *nfc_dev, unsigned long sec_zone_trans);
+bool nfc_hw_secure_check(void);
 #endif /* _COMMON_H_ */
