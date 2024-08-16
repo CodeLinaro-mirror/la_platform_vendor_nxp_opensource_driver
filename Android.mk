@@ -2,7 +2,9 @@
 
 # Path to DLKM make scripts
 ifeq ($(strip $(NFC_DLKM_ENABLED)),true)
-DLKM_DIR          :=  $(TOP)/device/qcom/common/dlkm
+
+BOARD_COMMON_DIR ?= device/qcom/common
+DLKM_DIR          :=  $(TOP)/$(BOARD_COMMON_DIR)/dlkm
 
 LOCAL_PATH        := $(call my-dir)
 
