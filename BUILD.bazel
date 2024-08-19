@@ -5,4 +5,4 @@ define_modules("sun", "consolidate")
 define_modules("sun", "perf")
 
 define_modules("monaco", "consolidate")
-define_modules("monaco", "gki")
+define_modules("monaco", "perf")
