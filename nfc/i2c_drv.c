@@ -421,7 +421,10 @@ int nfc_i2c_dev_probe(struct i2c_client *client, const struct i2c_device_id *id)
 	if( nfc_dev->configs.CNSS_NFC_HW_SECURE_ENABLE == true) {
 	    /*Check NFC Secure Zone status*/
 	    if(!nfc_hw_secure_check()) {
-		   nfc_post_init(nfc_dev);
+		   ret = nfc_post_init(nfc_dev);
+		   if (ret == (-ENXIO) || nfc_dev->nfc_state == NFC_STATE_UNKNOWN) {
+                       goto err_nfcc_hw_check;
+		   }
 		   nfc_dev->secure_zone = false;
 	    }
 	    else {
@@ -429,11 +432,17 @@ int nfc_i2c_dev_probe(struct i2c_client *client, const struct i2c_device_id *id)
             }
 	    pr_info("NxpDrv: %s:nfc secure_zone = %s", __func__, nfc_dev->secure_zone ? "true" : "false");
 	}else {
-		nfc_post_init(nfc_dev);
+	    ret = nfc_post_init(nfc_dev);
+            if (ret == (-ENXIO) || nfc_dev->nfc_state == NFC_STATE_UNKNOWN) {
+                goto err_nfcc_hw_check;
+	    }
 	}
 #else
 	nfc_dev->secure_zone = false;
-	nfc_post_init(nfc_dev);
+	ret = nfc_post_init(nfc_dev);
+	if (ret == (-ENXIO) || nfc_dev->nfc_state == NFC_STATE_UNKNOWN) {
+            goto err_nfcc_hw_check;
+	}
 #endif
 	device_init_wakeup(&client->dev, true);
 	i2c_set_clientdata(client, nfc_dev);
@@ -443,7 +452,11 @@ int nfc_i2c_dev_probe(struct i2c_client *client, const struct i2c_device_id *id)
 	pr_info("NxpDrv: %s: probing nfc i2c success\n", __func__);
 	return 0;
 
-
+err_nfcc_hw_check:
+	if (nfc_dev->reg) {
+		nfc_ldo_unvote(nfc_dev);
+		regulator_put(nfc_dev->reg);
+	}
 err_ldo_config_failed:
 	free_irq(client->irq, nfc_dev);
 err_nfc_misc_unregister:
