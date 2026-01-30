@@ -31,6 +31,9 @@ def define_modules(target, variant):
             "//vendor/qcom/opensource/securemsm-kernel:{}_smcinvoke_dlkm".format(tv),
         ]
 
+    if target == "bengal":
+        copts.append("-DNFC_CLK_REQ_GPIO_WAKEUP")
+
     if target == "parrot":
         copts.append("-DNFC_CLK_REQ_GPIO_WAKEUP")
 
@@ -41,6 +44,12 @@ def define_modules(target, variant):
             "//vendor/qcom/opensource/securemsm-kernel:smcinvoke_kernel_headers",
             "//vendor/qcom/opensource/securemsm-kernel:{}_smcinvoke_dlkm".format(tv),
         ]
+
+    if target == "chora":
+        copts.append("-DCONFIG_NFC_BOB1")
+
+    if target == "malabar":
+        copts.append("-DCONFIG_NFC_BOB1")
 
     ddk_module(
         name = "{}_nxp-nci".format(tv),
