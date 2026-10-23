@@ -23,6 +23,9 @@
 
 #include "common_ese.h"
 
+#if IS_ENABLED(CONFIG_NXP_NFC_I3C)
+#define I3C_DAA_PROC_DELAY_MS (200)
+#endif //IS_ENABLED(CONFIG_NXP_NFC_I3C)
 
 static void cold_reset_gaurd_timer_callback(struct timer_list *t)
 {
@@ -80,6 +83,14 @@ static int send_cold_reset_protection_cmd(struct nfc_dev *nfc_dev,
 	if (ret != cmd_length) {
 		ret = -EIO;
 		pr_err("%s: nfc_write returned %d\n", __func__, ret);
+#if IS_ENABLED(CONFIG_NXP_NFC_I3C)
+		if (nfc_dev->interface == PLATFORM_IF_I3C) {
+			pr_err("%s: ColdRstCmd write failed, perform HardRst\n", __func__);
+			gpio_set_ven(nfc_dev, 0);
+			gpio_set_ven(nfc_dev, 1);
+			msleep(I3C_DAA_PROC_DELAY_MS);
+		}
+#endif //IS_ENABLED(CONFIG_NXP_NFC_I3C)
 		goto exit;
 	}
 	cmd = nfc_dev->write_kbuf;

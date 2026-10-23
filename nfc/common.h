@@ -23,6 +23,10 @@
 #include <linux/cdev.h>
 #include <linux/version.h>
 
+#if IS_ENABLED(CONFIG_NXP_NFC_I3C)
+#include "i3c_drv.h"
+#endif //IS_ENABLED(CONFIG_NXP_NFC_I3C)
+
 #if IS_ENABLED(CONFIG_NXP_NFC_I2C)
  #include "i2c_drv.h"
 #endif //IS_ENABLED(CONFIG_NXP_NFC_I2C)
@@ -51,6 +55,11 @@
 #define DL_CRC_LEN			(2)
 #define DL_PAYLOAD_LEN_IDX		(1)
 #define DL_CRC_LEN			(2)
+#if IS_ENABLED(CONFIG_NXP_NFC_I3C)
+#define FW_MSG_CMD_RSP			0x00
+#define FW_MIN_PAYLOAD_LEN		4
+#define MIN_NFC_DL_FRAME_SIZE		3
+#endif //IS_ENABLED(CONFIG_NXP_NFC_I3C)
 
 #define MAX_NCI_PAYLOAD_LEN		(255)
 #define MAX_NCI_BUFFER_SIZE		(NCI_HDR_LEN + MAX_NCI_PAYLOAD_LEN)
@@ -126,6 +135,8 @@ enum nfc_read_pending {
 enum interface_flags {
 	/* I2C physical IF for NFCC */
 	PLATFORM_IF_I2C = 0,
+	/*I3C physical IF for NFCC */
+	PLATFORM_IF_I3C,
 };
 
 /* nfc state flags */
@@ -207,6 +218,9 @@ struct nfc_dev {
 		#if IS_ENABLED(CONFIG_NXP_NFC_I2C)
 			struct i2c_dev i2c_dev;
 		#endif //IS_ENABLED(CONFIG_NXP_NFC_I2C)
+		#if IS_ENABLED(CONFIG_NXP_NFC_I3C)
+			struct i3c_dev i3c_dev;
+		#endif //IS_ENABLED(CONFIG_NXP_NFC_I3C)
 	};
 	struct platform_configs configs;
 	struct cold_reset cold_reset;
@@ -214,7 +228,7 @@ struct nfc_dev {
 	struct nfc_vbat_monitor nfc_vbat_monitor;
 #endif /* CONFIG_NXP_NFC_VBAT_MONITOR */
 
-	/* function pointers for the common i2c functionality */
+	/* function pointers for the common i2c/i3c functionality */
 	int (*nfc_read)(struct nfc_dev *dev, char *buf, size_t count,
 			int timeout);
 	int (*nfc_write)(struct nfc_dev *dev, const char *buf,
